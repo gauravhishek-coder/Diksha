@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Environment 30s Motion Graphic + Sequential Data + Audio</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      background: #050d11;
+      color: #e9f5db;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      gap: 16px;
+    }
+
+    .stage-wrapper {
+      position: relative;
+      width: 100%;
+      max-width: 1024px;
+      aspect-ratio: 16 / 9;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(116, 198, 157, 0.22);
+      background: #071318;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .controls {
+      width: 100%;
+      max-width: 1024px;
+      background: rgba(13, 36, 43, 0.88);
+      border: 1px solid rgba(116, 198, 157, 0.22);
+      border-radius: 14px;
+      padding: 14px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      background: linear-gradient(135deg, #2ec4b6, #52b788);
+      color: #051316;
+      border: none;
+      border-radius: 10px;
+      padding: 10px 18px;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.15s ease, filter 0.15s ease;
+    }
+
+    button:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    button.secondary {
+      background: rgba(255, 255, 255, 0.08);
+      color: #d8f3dc;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    .timeline-box {
+      flex: 1;
+      min-width: 200px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .progress-track {
+      position: relative;
+      width: 100%;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 999px;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #2ec4b6, #74c69d, #ffd166);
+      transition: width 0.05s linear;
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12px;
+      color: #95d5b2;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-wrapper">
+    <canvas id="motionCanvas" width="1280" height="720"></canvas>
+  </div>
+
+  <div class="controls">
+    <button id="playBtn">Play (30s)</button>
+    <button id="restartBtn" class="secondary">Restart</button>
+    <button id="muteBtn" class="secondary">Audio: ON</button>
+
+    <div class="timeline-box">
+      <div class="progress-track" id="progressTrack">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="meta-row">
+        <span id="sceneLabel">Sequence 1/4 • Global CO2 & Warming (0s – 7.5s)</span>
+        <span id="timeLabel">00.0s / 30.0s</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("motionCanvas");
+    const ctx = canvas.getContext("2d");
+    const playBtn = document.getElementById("playBtn");
+    const restartBtn = document.getElementById("restartBtn");
+    const muteBtn = document.getElementById("muteBtn");
+    const progressTrack = document.getElementById("progressTrack");
+    const progressFill = document.getElementById("progressFill");
+    const sceneLabel = document.getElementById("sceneLabel");
+    const timeLabel = document.getElementById("timeLabel");
+
+    const DURATION = 30.0;
+    const W = canvas.width;
+    const H = canvas.height;
+
+    let isPlaying = false;
+    let isMuted = false;
+    let currentTime = 0.0;
+    let lastFrameTime = null;
+    let rafId = null;
+
+    // ==========================================
+    // SEQUENTIAL ENVIRONMENT DATA (30s TIMELINE)
+    // ==========================================
+    const SEQUENCES = [
+      {
+        start: 0.0,
+        end: 7.5,
+        label: "Sequence 1/4 • Atmospheric CO2 & Warming (0s – 7.5s)",
+        title: "ATMOSPHERIC DATA",
+        subtitle: "Rising CO2 levels & global temperature anomaly",
+        metrics: [
+          { name: "CO2 Concentration", valueText: "424 ppm", pct: 0.85, color: "#ffd166" },
+          { name: "Global Temp Anomaly", valueText: "+1.48 °C", pct: 0.74, color: "#f77f00" },
+          { name: "Ocean Heat Uptake", valueText: "+90% Heat", pct: 0.90, color: "#2ec4b6" },
+        ],
+        trendYears: ["1980", "1995", "2010", "2020", "2026"],
+        trendValues: [0.25, 0.42, 0.61, 0.76, 0.88],
+      },
+      {
+        start: 7.5,
+        end: 15.0,
+        label: "Sequence 2/4 • Forest & Biodiversity Index (7.5s – 15s)",
+        title: "FOREST & BIODIVERSITY",
+        subtitle: "Reforestation targets & protected habitat recovery",
+        metrics: [
+          { name: "Reforestation Target", valueText: "1.2B Ha", pct: 0.78, color: "#52b788" },
+          { name: "Protected Land Share", valueText: "30% Goal", pct: 0.65, color: "#74c69d" },
+          { name: "Carbon Sink Capacity", valueText: "2.6 Gt/yr", pct: 0.72, color: "#95d5b2" },
+        ],
+        trendYears: ["2010", "2015", "2020", "2025", "2030"],
+        trendValues: [0.30, 0.44, 0.58, 0.73, 0.92],
+      },
+      {
+        start: 15.0,
+        end: 22.5,
+        label: "Sequence 3/4 • Renewable Energy Share (15s – 22.5s)",
+        title: "CLEAN ENERGY MIX",
+        subtitle: "Rapid growth of solar, wind & grid storage",
+        metrics: [
+          { name: "Solar PV Growth", valueText: "+29% / yr", pct: 0.86, color: "#ffd166" },
+          { name: "Wind Capacity", valueText: "1,150 GW", pct: 0.77, color: "#90e0ef" },
+          { name: "Clean Power Share", valueText: "42% Grid", pct: 0.68, color: "#48cae4" },
+        ],
+        trendYears: ["2012", "2016", "2020", "2024", "2026"],
+        trendValues: [0.22, 0.38, 0.55, 0.75, 0.86],
+      },
+      {
+        start: 22.5,
+        end: 30.0,
+        label: "Sequence 4/4 • Circular & Net-Zero Action (22.5s – 30s)",
+        title: "NET-ZERO ROADMAP",
+        subtitle: "Circular economy, recycling & emission cuts",
+        metrics: [
+          { name: "Emission Cut Target", valueText: "-55% by 2030", pct: 0.80, color: "#52b788" },
+          { name: "Material Recycling", valueText: "68% Circular", pct: 0.68, color: "#74c69d" },
+          { name: "EV & Transit Shift", valueText: "35% Fleet", pct: 0.62, color: "#2ec4b6" },
+        ],
+        trendYears: ["2024", "2026", "2028", "2030", "2035"],
+        trendValues: [0.35, 0.50, 0.67, 0.82, 0.96],
+      },
+    ];
+
+    // ==========================================
+    // WEB AUDIO API: 30s PROCEDURAL AMBIENT + PULSE
+    // ==========================================
+    let audioCtx = null;
+    let masterGain = null;
+    let activeNodes = [];
+
+    function stopAudio() {
+      activeNodes.forEach((node) => {
+        try { node.stop(); } catch (_) {}
+        try { node.disconnect(); } catch (_) {}
+      });
+      activeNodes = [];
+    }
+
+    function startAudioAt(offsetSec) {
+      stopAudio();
+      if (isMuted || offsetSec >= DURATION) return;
+
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!audioCtx) {
+        audioCtx = new AudioContextClass();
+      }
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume();
+      }
+
+      const now = audioCtx.currentTime;
+      masterGain = audioCtx.createGain();
+      masterGain.gain.setValueAtTime(0.001, now);
+      masterGain.gain.linearRampToValueAtTime(0.28, now + 1.2);
+
+      const remaining = DURATION - offsetSec;
+      if (remaining > 2.5) {
+        masterGain.gain.setValueAtTime(0.28, now + remaining - 2.5);
+      }
+      masterGain.gain.linearRampToValueAtTime(0.0001, now + remaining);
+      masterGain.connect(audioCtx.destination);
+
+      const filter = audioCtx.createBiquadFilter();
+      filter.type = "lowpass";
+      filter.frequency.setValueAtTime(950, now);
+      filter.connect(masterGain);
+
+      const chords = [
+        [130.81, 196.00, 246.94, 293.66],
+        [174.61, 220.00, 261.63, 329.63],
+        [196.00, 246.94, 293.66, 329.63],
+        [130.81, 196.00, 246.94, 329.63],
+      ];
+
+      chords.forEach((freqs, idx) => {
+        const segStart = idx * 7.5;
+        const segEnd = (idx + 1) * 7.5;
+        if (segEnd <= offsetSec) return;
+
+        const playStart = now + Math.max(0, segStart - offsetSec);
+        const playEnd = now + (segEnd - offsetSec);
+
+        freqs.forEach((f) => {
+          const osc = audioCtx.createOscillator();
+          const oscGain = audioCtx.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(f, playStart);
+
+          oscGain.gain.setValueAtTime(0.0001, playStart);
+          oscGain.gain.linearRampToValueAtTime(0.11, playStart + 0.5);
+          oscGain.gain.setValueAtTime(0.11, Math.max(playStart + 0.5, playEnd - 0.5));
+          oscGain.gain.linearRampToValueAtTime(0.0001, playEnd);
+
+          osc.connect(oscGain);
+          oscGain.connect(filter);
+          osc.start(playStart);
+          osc.stop(playEnd + 0.05);
+          activeNodes.push(osc);
+        });
+      });
+
+      for (let tPulse = 0; tPulse < DURATION; tPulse += 1.5) {
+        if (tPulse < offsetSec) continue;
+        const startAt = now + (tPulse - offsetSec);
+        const pulseOsc = audioCtx.createOscillator();
+        const pulseGain = audioCtx.createGain();
+        pulseOsc.type = "sine";
+        pulseOsc.frequency.setValueAtTime(72, startAt);
+        pulseOsc.frequency.exponentialRampToValueAtTime(42, startAt + 0.45);
+
+        pulseGain.gain.setValueAtTime(0.001, startAt);
+        pulseGain.gain.linearRampToValueAtTime(0.22, startAt + 0.04);
+        pulseGain.gain.exponentialRampToValueAtTime(0.0001, startAt + 0.5);
+
+        pulseOsc.connect(pulseGain);
+        pulseGain.connect(masterGain);
+        pulseOsc.start(startAt);
+        pulseOsc.stop(startAt + 0.55);
+        activeNodes.push(pulseOsc);
+      }
+    }
+
+    // ==========================================
+    // EASING & DRAWING HELPERS
+    // ==========================================
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
+
+    function easeOutCubic(t) {
+      return 1 - Math.pow(1 - clamp01(t), 3);
+    }
+
+    function drawBackground(t) {
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, "#071318");
+      grad.addColorStop(0.5, "#0d242b");
+      grad.addColorStop(1, "#061014");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      ctx.strokeStyle = "rgba(149, 213, 178, 0.05)";
+      ctx.lineWidth = 1;
+      const step = 64;
+      const shiftX = (t * 14) % step;
+      for (let x = -step + shiftX; x <= W + step; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, H);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= H; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(W, y);
+        ctx.stroke();
+      }
+    }
+
+    // Permanent top & bottom telemetry HUD across all 30 seconds
+    function drawPermanentHUD(t) {
+      // Top sequence indicator pills (4 stages x 7.5s)
+      const topY = 26;
+      const pillW = 260;
+      const gap = 16;
+      const totalW = pillW * 4 + gap * 3;
+      const startX = (W - totalW) / 2;
+
+      const stageTitles = ["1. CO2 & Climate", "2. Forests", "3. Clean Energy", "4. Net-Zero"];
+      for (let i = 0; i < 4; i++) {
+        const px = startX + i * (pillW + gap);
+        const sStart = i * 7.5;
+        const sProg = clamp01((t - sStart) / 7.5);
+        const active = t >= sStart && t < sStart + 7.5;
+
+        ctx.fillStyle = active ? "rgba(82, 183, 136, 0.22)" : "rgba(255, 255, 255, 0.05)";
+        ctx.strokeStyle = active ? "#74c69d" : "rgba(255, 255, 255, 0.12)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(px, topY, pillW, 34, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Inner fill bar
+        if (sProg > 0) {
+          ctx.fillStyle = active ? "rgba(82, 183, 136, 0.35)" : "rgba(116, 198, 157, 0.16)";
+          ctx.beginPath();
+          ctx.roundRect(px + 2, topY + 2, (pillW - 4) * sProg, 30, 6);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = active ? "#e9f5db" : "#95d5b2";
+        ctx.font = active ? "700 13px system-ui, sans-serif" : "500 13px system-ui, sans-serif";
+        ctx.fillText(stageTitles[i], px + 14, topY + 22);
+      }
+
+      // Bottom persistent live data ticker bar (0s -> 30s)
+      const tickerY = H - 56;
+      ctx.fillStyle = "rgba(8, 24, 30, 0.85)";
+      ctx.strokeStyle = "rgba(116, 198, 157, 0.2)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(56, tickerY, W - 112, 36, 9);
+      ctx.fill();
+      ctx.stroke();
+
+      const progressRatio = clamp01(t / DURATION);
+      const liveCo2 = (421.5 + progressRatio * 3.2).toFixed(1);
+      const liveSolar = Math.round(1400 + progressRatio * 680);
+      const liveTrees = (progressRatio * 1200).toFixed(0);
+
+      ctx.fillStyle = "#95d5b2";
+      ctx.font = "600 13px system-ui, sans-serif";
+      ctx.fillText(
+        `LIVE SEQUENCE TELEMETRY   |   CO2: ${liveCo2} ppm   |   Clean Capacity: ${liveSolar} GW   |   Restored Land: ${liveTrees}M Ha   |   Timeline: ${t.toFixed(1)}s / 30.0s`,
+        74,
+        tickerY + 23
+      );
+    }
+
+    // Left visual emblem that morphs smoothly across the 4 sequences
+    function drawSequenceVisual(seqIndex, localT, t) {
+      const cx = W * 0.24;
+      const cy = H * 0.49;
+      const enter = easeOutCubic(localT / 0.8);
+
+      ctx.save();
+      ctx.globalAlpha = enter;
+
+      // Outer telemetry ring
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(t * 0.35);
+      ctx.strokeStyle = "rgba(116, 198, 157, 0.35)";
+      ctx.setLineDash([12, 10]);
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 155, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      if (seqIndex === 0) {
+        // Globe + Orbit
+        const r = 112;
+        const g = ctx.createRadialGradient(cx - 35, cy - 35, 18, cx, cy, r);
+        g.addColorStop(0, "#2ec4b6");
+        g.addColorStop(0.7, "#114b5f");
+        g.addColorStop(1, "#08232c");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#74c69d";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, r - 2, 0, Math.PI * 2);
+        ctx.clip();
+        ctx.translate(cx, cy);
+        ctx.fillStyle = "rgba(116, 198, 157, 0.7)";
+        ctx.beginPath();
+        ctx.ellipse(Math.sin(localT * 0.5) * 35, -20, 56, 26, -0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else if (seqIndex === 1) {
+        // Growing Tree
+        const baseY = cy + 95;
+        const grow = easeOutCubic(localT / 1.8);
+        ctx.strokeStyle = "#52b788";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(cx - 130, baseY);
+        ctx.lineTo(cx + 130, baseY);
+        ctx.stroke();
+
+        ctx.strokeStyle = "#9c6644";
+        ctx.lineWidth = 14;
+        ctx.beginPath();
+        ctx.moveTo(cx, baseY);
+        ctx.lineTo(cx, baseY - 140 * grow);
+        ctx.stroke();
+
+        const leaves = [
+          { dx: -55, dy: -145, r: 46, c: "#2d6a4f" },
+          { dx: 55, dy: -150, r: 48, c: "#40916c" },
+          { dx: 0, dy: -175, r: 56, c: "#52b788" },
+        ];
+        leaves.forEach((lf, idx) => {
+          const lp = easeOutCubic((localT - 0.6 - idx * 0.35) / 0.9);
+          if (lp <= 0) return;
+          ctx.fillStyle = lf.c;
+          ctx.beginPath();
+          ctx.arc(cx + lf.dx, baseY + lf.dy, lf.r * lp, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      } else if (seqIndex === 2) {
+        // Wind Turbine + Sun
+        const hubX = cx + 15;
+        const hubY = cy - 15;
+        const baseY = cy + 100;
+
+        ctx.fillStyle = "#ffb703";
+        ctx.beginPath();
+        ctx.arc(cx - 75, cy - 75, 32, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#caf0f8";
+        ctx.beginPath();
+        ctx.moveTo(hubX - 7, baseY);
+        ctx.lineTo(hubX + 7, baseY);
+        ctx.lineTo(hubX + 2, hubY);
+        ctx.lineTo(hubX - 2, hubY);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(hubX, hubY);
+        ctx.rotate(-localT * 2.5);
+        ctx.strokeStyle = "#e0fbfc";
+        ctx.lineWidth = 6;
+        for (let b = 0; b < 3; b++) {
+          const a = (b * Math.PI * 2) / 3;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * 95, Math.sin(a) * 95);
+          ctx.stroke();
+        }
+        ctx.restore();
+      } else {
+        // Circular Net-Zero Badge
+        ctx.fillStyle = "rgba(27, 67, 50, 0.85)";
+        ctx.strokeStyle = "#52b788";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 92, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#d8f3dc";
+        ctx.font = "800 34px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText("NET", cx, cy - 4);
+        ctx.fillStyle = "#74c69d";
+        ctx.fillText("ZERO", cx, cy + 32);
+        ctx.textAlign = "left";
+      }
+
+      ctx.restore();
+    }
+
+    // Right panel showing animated sequential data bars + trend line chart
+    function drawSequentialDataPanel(seq, localT) {
+      const px = W * 0.43;
+      const py = 86;
+      const pw = W * 0.52;
+      const ph = H - 164;
+
+      // Card container
+      ctx.fillStyle = "rgba(13, 36, 43, 0.72)";
+      ctx.strokeStyle = "rgba(116, 198, 157, 0.22)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(px, py, pw, ph, 16);
+      ctx.fill();
+      ctx.stroke();
+
+      // Header
+      ctx.fillStyle = "#e9f5db";
+      ctx.font = "800 32px system-ui, sans-serif";
+      ctx.fillText(seq.title, px + 28, py + 48);
+
+      ctx.fillStyle = "#95d5b2";
+      ctx.font = "400 18px system-ui, sans-serif";
+      ctx.fillText(seq.subtitle, px + 28, py + 76);
+
+      // 3 Sequential Data Bars
+      const barStartY = py + 112;
+      const barRowGap = 68;
+      const barMaxW = pw - 56;
+
+      seq.metrics.forEach((m, idx) => {
+        const delay = idx * 0.45;
+        const animP = easeOutCubic((localT - delay) / 1.4);
+        const y = barStartY + idx * barRowGap;
+
+        ctx.fillStyle = "#d8f3dc";
+        ctx.font = "600 16px system-ui, sans-serif";
+        ctx.fillText(m.name, px + 28, y);
+
+        ctx.fillStyle = m.color;
+        ctx.font = "700 16px system-ui, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(m.valueText, px + pw - 28, y);
+        ctx.textAlign = "left";
+
+        // Track
+        ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
+        ctx.beginPath();
+        ctx.roundRect(px + 28, y + 10, barMaxW, 14, 7);
+        ctx.fill();
+
+        // Fill
+        ctx.fillStyle = m.color;
+        ctx.beginPath();
+        ctx.roundRect(px + 28, y + 10, barMaxW * m.pct * animP, 14, 7);
+        ctx.fill();
+      });
+
+      // Mini Sequential Trend Chart at bottom of card
+      const chartX = px + 28;
+      const chartY = py + 335;
+      const chartW = pw - 56;
+      const chartH = 115;
+
+      ctx.fillStyle = "rgba(6, 18, 23, 0.65)";
+      ctx.beginPath();
+      ctx.roundRect(chartX, chartY, chartW, chartH, 10);
+      ctx.fill();
+
+      const chartProg = easeOutCubic((localT - 0.8) / 2.2);
+      const pts = seq.trendValues.map((v, i) => {
+        const x = chartX + 28 + (i / (seq.trendValues.length - 1)) * (chartW - 56);
+        const y = chartY + chartH - 28 - v * (chartH - 52);
+        return { x, y, year: seq.trendYears[i] };
+      });
+
+      // Draw connected line up to chartProg
+      if (chartProg > 0 && pts.length > 1) {
+        ctx.strokeStyle = "#74c69d";
+        ctx.lineWidth = 3.5;
+        ctx.beginPath();
+        ctx.moveTo(pts[0].x, pts[0].y);
+        for (let i = 1; i < pts.length; i++) {
+          const segP = clamp01(chartProg * (pts.length - 1) - (i - 1));
+          if (segP <= 0) break;
+          const x = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * segP;
+          const y = pts[i - 1].y + (pts[i].y - pts[i - 1].y) * segP;
+          ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      // Draw points & year labels
+      pts.forEach((pt, i) => {
+        const visible = chartProg >= i / (pts.length - 1);
+        ctx.fillStyle = visible ? "#ffd166" : "rgba(255,255,255,0.25)";
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#95d5b2";
+        ctx.font = "500 13px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(pt.year, pt.x, chartY + chartH - 8);
+      });
+      ctx.textAlign = "left";
+    }
+
+    function renderFrame(t) {
+      drawBackground(t);
+
+      const safeT = Math.min(t, DURATION - 0.0001);
+      const seqIdx = Math.min(3, Math.floor(safeT / 7.5));
+      const seq = SEQUENCES[seqIdx];
+      const localT = t - seq.start;
+
+      sceneLabel.textContent = seq.label;
+      drawSequenceVisual(seqIdx, localT, t);
+      drawSequentialDataPanel(seq, localT);
+      drawPermanentHUD(t);
+
+      const pct = clamp01(t / DURATION) * 100;
+      progressFill.style.width = `${pct}%`;
+      timeLabel.textContent = `${t.toFixed(1)}s / 30.0s`;
+    }
+
+    function loop(timestamp) {
+      if (!isPlaying) return;
+      if (lastFrameTime === null) lastFrameTime = timestamp;
+      const dt = (timestamp - lastFrameTime) / 1000;
+      lastFrameTime = timestamp;
+
+      currentTime += dt;
+      if (currentTime >= DURATION) {
+        currentTime = DURATION;
+        renderFrame(currentTime);
+        isPlaying = false;
+        playBtn.textContent = "Play Again";
+        stopAudio();
+        return;
+      }
+
+      renderFrame(currentTime);
+      rafId = requestAnimationFrame(loop);
+    }
+
+    playBtn.addEventListener("click", () => {
+      if (isPlaying) {
+        isPlaying = false;
+        lastFrameTime = null;
+        playBtn.textContent = "Resume";
+        stopAudio();
+        cancelAnimationFrame(rafId);
+      } else {
+        if (currentTime >= DURATION) {
+          currentTime = 0;
+        }
+        isPlaying = true;
+        lastFrameTime = null;
+        playBtn.textContent = "Pause";
+        startAudioAt(currentTime);
+        rafId = requestAnimationFrame(loop);
+      }
+    });
+
+    restartBtn.addEventListener("click", () => {
+      currentTime = 0;
+      lastFrameTime = null;
+      renderFrame(currentTime);
+      if (isPlaying) {
+        startAudioAt(0);
+      } else {
+        playBtn.textContent = "Play (30s)";
+      }
+    });
+
+    muteBtn.addEventListener("click", () => {
+      isMuted = !isMuted;
+      muteBtn.textContent = isMuted ? "Audio: OFF" : "Audio: ON";
+      if (isMuted) {
+        stopAudio();
+      } else if (isPlaying) {
+        startAudioAt(currentTime);
+      }
+    });
+
+    progressTrack.addEventListener("click", (e) => {
+      const rect = progressTrack.getBoundingClientRect();
+      const ratio = clamp01((e.clientX - rect.left) / rect.width);
+      currentTime = ratio * DURATION;
+      lastFrameTime = null;
+      renderFrame(currentTime);
+      if (isPlaying) {
+        startAudioAt(currentTime);
+      }
+    });
+
+    renderFrame(0);
+  </script>
+</body>
+</html>
